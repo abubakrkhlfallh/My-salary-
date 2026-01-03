@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <title>حاسبة أيام العمل السودانية 🇸🇩</title>
+    <style>
+        :root {
+            --primary: #2ecc71;
+            --danger: #e74c3c;
+            --dark: #2c3e50;
+        }
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background: #f4f7f6; margin: 0; padding: 20px; }
+        .container { max-width: 800px; margin: auto; background: white; padding: 20px; border-radius: 12px; box-shadow: 0 5px 15px rgba(0,0,0,0.1); }
+        h1 { text-align: center; color: var(--dark); }
+        
+        .project-section { border-bottom: 2px solid #eee; padding-bottom: 20px; margin-bottom: 20px; }
+        .input-group { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 20px; }
+        input, select { padding: 10px; border: 1px solid #ddd; border-radius: 6px; flex: 1; }
+        
+        button { padding: 10px 20px; border: none; border-radius: 6px; cursor: pointer; color: white; transition: 0.3s; }
+        .btn-add { background: var(--primary); }
+        .btn-new { background: #3498db; }
+        .btn-delete { background: var(--danger); }
+        button:hover { opacity: 0.8; }
+
+        .summary { background: #ecf0f1; padding: 15px; border-radius: 8px; text-align: center; margin-bottom: 20px; }
+        
+        table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+        th, td { border: 1px solid #ddd; padding: 12px; text-align: center; }
+        th { background: #f8f9fa; }
+        .worked { color: #27ae60; font-weight: bold; }
+        .absent { color: var(--danger); background: #fff5f5; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>📝 مدير رواتب العمل اليومي</h1>
+
+    <div class="project-section">
+        <div class="input-group">
+            <select id="project-list" onchange="switchProject()"></select>
+            <input type="text" id="new-project-name" placeholder="اسم مشروع جديد...">
+            <button class="btn-new" onclick="createNewProject()">إنشاء مشروع ✨</button>
+            <button class="btn-delete" onclick="deleteCurrentProject()">حذف المشروع 🗑️</button>
+        </div>
+    </div>
+
+    <div class="input-group">
+        <input type="date" id="work-date">
+        <input type="number" id="daily-salary" placeholder="المبلغ (جنيه سوداني)">
+        <button class="btn-add" onclick="addEntry()">إضافة اليوم ✅</button>
+    </div>
+
+    <div class="summary">
+        <h3>إجمالي المبلغ: <span id="total-amount">0</span> جنيه سوداني 💰</h3>
+    </div>
+
+    <div id="log-container">
+        <table>
+            <thead>
+                <tr>
+                    <th>اليوم</th>
+                    <th>التاريخ</th>
+                    <th>المبلغ</th>
+                    <th>الحالة</th>
+                </tr>
+            </thead>
+            <tbody id="table-body"></tbody>
+        </table>
+    </div>
+</div>
+
+<script>
+    let projects = JSON.parse(localStorage.getItem('work_projects')) || { "المشروع الأساسي": [] };
+    let currentProject = localStorage.getItem('current_project_name') || "المشروع الأساسي";
+
+    function save() {
+        localStorage.setItem('work_projects', JSON.stringify(projects));
+        localStorage.setItem('current_project_name', currentProject);
+        render();
+    }
+
+    function createNewProject() {
+        const name = document.getElementById('new-project-name').value;
+        if (name) {
+            projects[name] = [];
+            currentProject = name;
+            document.getElementById('new-project-name').value = '';
+            save();
+        }
+    }
+
+    function deleteCurrentProject() {
+        if (confirm(`هل أنت متأكد من حذف مشروع "${currentProject}"؟`)) {
+            delete projects[currentProject];
+            const remaining = Object.keys(projects);
+            currentProject = remaining.length > 0 ? remaining[0] : "المشروع الأساسي";
+            if (!projects[currentProject]) projects[currentProject] = [];
+            save();
+        }
+    }
+
+    function switchProject() {
+        currentProject = document.getElementById('project-list').value;
+        save();
+    }
+
+    function addEntry() {
+        const date = document.getElementById('work-date').value;
+        const amount = parseFloat(document.getElementById('daily-salary').value);
+
+        if (date && amount) {
+            // التحقق من عدم تكرار التاريخ
+            projects[currentProject] = projects[currentProject].filter(e => e.date !== date);
+            projects[currentProject].push({ date, amount });
+            save();
+        }
+    }
+
+    function render() {
+        const list = document.getElementById('project-list');
+        list.innerHTML = Object.keys(projects).map(p => `<option ${p===currentProject?'selected':''}>${p}</option>`).join('');
+
+        const entries = projects[currentProject].sort((a, b) => new Date(a.date) - new Date(b.date));
+        const tbody = document.getElementById('table-body');
+        tbody.innerHTML = '';
+        let total = 0;
+
+        if (entries.length === 0) return;
+
+        // خوارزمية عرض الأيام بما فيها المفقودة
+        let startDate = new Date(entries[0].date);
+        let endDate = new Date(entries[entries.length - 1].date);
+        
+        for (let d = new Date(startDate); d <= endDate; d.setDate(d.getDate() + 1)) {
+            const dateStr = d.toISOString().split('T')[0];
+            const entry = entries.find(e => e.date === dateStr);
+            const dayName = new Intl.DateTimeFormat('ar-EG', { weekday: 'long' }).format(d);
+            
+            const row = document.createElement('tr');
+            if (entry) {
+                total += entry.amount;
+                row.className = 'worked';
+                row.innerHTML = `<td>${dayName}</td><td>${dateStr}</td><td>${entry.amount} ج.س</td><td>✅</td>`;
+            } else {
+                row.className = 'absent';
+                row.innerHTML = `<td>${dayName}</td><td>${dateStr}</td><td>-</td><td>لم تعمل في هذا اليوم❌</td>`;
+            }
+            tbody.appendChild(row);
+        }
+
+        document.getElementById('total-amount').innerText = total.toLocaleString();
+    }
+
+    // تشغيل العرض عند فتح الصفحة
+    render();
+</script>
+
+</body>
+</html>
